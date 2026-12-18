@@ -32,7 +32,7 @@ def summarize(rows, systems):
     for r in rows:
         by[r["system"]][r["idx"]] = r
     base = by.get("A", {})
-    lines = ["| System | Acc | 95% CI | Tokens/q | Cost x A | Recovered | Broken | Gains vs A | Losses vs A | McNemar p |",
+    lines = ["| System | Acc | 95% CI | Tokens/q | Tokens x A | Recovered | Broken | Gains vs A | Losses vs A | McNemar p |",
              "|---|---|---|---|---|---|---|---|---|---|"]
     base_tok = (sum(r["tin"] + r["tout"] for r in base.values()) / max(len(base), 1)) if base else None
     for s in systems:
@@ -73,11 +73,11 @@ def summarize(rows, systems):
 
 def write_report(out_dir, rows, systems, header):
     """Write results.csv and summary.md to out_dir; return the summary table text."""
-    with open(os.path.join(out_dir, "results.csv"), "w", newline="") as f:
+    with open(os.path.join(out_dir, "results.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
     summary = summarize(rows, systems)
-    with open(os.path.join(out_dir, "summary.md"), "w") as f:
+    with open(os.path.join(out_dir, "summary.md"), "w", encoding="utf-8") as f:
         f.write(f"{header}\n\n{summary}\n")
     return summary

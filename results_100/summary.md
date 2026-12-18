@@ -1,6 +1,6 @@
 Model: gemini-3.5-flash-lite | n=100 | seed=42 | max_retries=2
 
-| System | Acc | 95% CI | Tokens/q | Cost x A | Recovered | Broken | Gains vs A | Losses vs A | McNemar p |
+| System | Acc | 95% CI | Tokens/q | Tokens x A | Recovered | Broken | Gains vs A | Losses vs A | McNemar p |
 |---|---|---|---|---|---|---|---|---|---|
 | A: single call | 98/100 = 98.0% | 93.0%-99.4% | 302 | 1.00x | 0 | 0 | - | - | - |
 | B: single + RAG examples | 95/100 = 95.0% | 88.8%-97.8% | 872 | 2.89x | 0 | 0 | 0 | 3 | 0.250 |

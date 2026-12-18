@@ -6,7 +6,7 @@ import pytest
 
 from evalhub.datasets import extract_gt, mock_data
 from evalhub.llm import LLM, Trace
-from evalhub.report import wilson
+from evalhub.report import wilson, write_report
 from evalhub.scoring import normalize_answer, same
 from evalhub.systems import SYSTEMS, Ctx, FailureMemory, Retriever, _pipeline
 
@@ -66,3 +66,15 @@ def test_normalize_and_compare():
     assert normalize_answer("The answer is $1,250.") == "1250"
     assert same("18", "18.0") and not same("18", "19") and not same("", "5")
     assert extract_gt("blah #### 1,000") == "1000"
+
+
+def test_report_is_utf8_and_labels_tokens(tmp_path):
+    """Result files must be UTF-8 on every OS, and the ratio column must say tokens, not cost."""
+    row = {"system": "A", "idx": 0, "ground_truth": "5", "final": "5", "correct": True,
+           "first_correct": True, "attempts": 1, "flagged_first": False, "ftypes": "",
+           "tin": 10, "tout": 5, "calls": 1, "secs": 0.0,
+           "question": "Jordan\u2019s baby needs 5 changes"}       # curly apostrophe, not in ASCII
+    summary = write_report(str(tmp_path), [row], ["A"], "header")
+    assert "Tokens x A" in summary and "Cost" not in summary
+    text = (tmp_path / "results.csv").read_bytes().decode("utf-8")  # raises if not UTF-8
+    assert "Jordan\u2019s" in text

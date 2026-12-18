@@ -31,7 +31,7 @@ class LLM:
         self.cache_path = cache_path
         self.cache = {}
         if os.path.exists(cache_path):
-            with open(cache_path) as f:
+            with open(cache_path, encoding="utf-8") as f:
                 for line in f:
                     rec = json.loads(line)
                     self.cache[rec["k"]] = rec
@@ -67,7 +67,7 @@ class LLM:
             text, tin, tout = self._call(prompt, temperature, salt)
             rec = {"k": key, "text": text, "tin": tin, "tout": tout}
             self.cache[key] = rec
-            with open(self.cache_path, "a") as f:
+            with open(self.cache_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
             if self.delay and not self.mock:
                 time.sleep(self.delay)

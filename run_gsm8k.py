@@ -23,7 +23,7 @@ What changed compared with the notebooks
 Usage
 -----
   export GEMINI_API_KEY=...            # (in Colab: os.environ["GEMINI_API_KEY"] = "...")
-  python run_gsm8k.py --n 100 --model gemini-2.5-flash-lite
+  python run_gsm8k.py --n 100 --model gemini-3.5-flash-lite
   python run_gsm8k.py --mock           # offline self-test, no API key needed
 
 Requirements: google-genai, datasets, scikit-learn, numpy, scipy (optional).
@@ -42,7 +42,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--model", default="gemini-2.5-flash-lite")
+    ap.add_argument("--model", default="gemini-3.5-flash-lite")
     ap.add_argument("--systems", default="A,B,C,D,E,F")
     ap.add_argument("--max-retries", type=int, default=2)
     ap.add_argument("--delay", type=float, default=1.0, help="seconds to sleep after each real API call")
