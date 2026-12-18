@@ -1,0 +1,80 @@
+"""Offline tests: the answer key must never reach a prompt, failure reason, or failure memory.
+
+Run:  pytest -q test_no_leak.py      (no API key needed; uses the mock model)
+"""
+import pytest
+
+from evalhub.datasets import extract_gt, mock_data
+from evalhub.llm import LLM, Trace
+from evalhub.report import wilson, write_report
+from evalhub.scoring import normalize_answer, same
+from evalhub.systems import SYSTEMS, Ctx, FailureMemory, Retriever, _pipeline
+
+
+def _setup(tmp_path, n=40):
+    test, tq, ta = mock_data(n)
+    llm = LLM("mock", str(tmp_path / "cache.jsonl"), delay=0, mock=True)
+    ret = Retriever(tq, ta)
+    return test, llm, ret
+
+
+def _run_system(fn, test, llm, ret, check_leaky=False):
+    mem = FailureMemory(ret)
+    rows = []
+    for sample in test:
+        q, gt = sample["question"], extract_gt(sample["answer"])
+        llm.begin_question(gt)
+        ctx = Ctx(llm, ret, mem, Trace(), 2)
+        res = fn(ctx, q, check=lambda a, gt=gt: same(a, gt))
+        rows.append((res, gt))
+    return rows, mem
+
+
+@pytest.mark.parametrize("name", list("ABCDEF"))
+def test_every_system_runs_without_leaking(tmp_path, name):
+    test, llm, ret = _setup(tmp_path)
+    rows, mem = _run_system(SYSTEMS[name][1], test, llm, ret)
+    assert len(rows) == len(test)
+    # Prompts are the only channel memory can leak through, and LLM.ask() already raises if the
+    # key reaches one. Structurally, memory has no field that could hold the correct answer.
+    for item in mem.items:
+        assert set(item) == {"q", "wrong", "type", "reason"}
+
+
+def test_detector_catches_a_planted_leak(tmp_path):
+    """If someone reintroduces `expected {ground_truth}` into the oracle's reason, we must notice."""
+    test, llm, ret = _setup(tmp_path)
+
+    def leaky_sys_E(ctx, q, check=None):
+        gt = extract_gt(next(s["answer"] for s in test if s["question"] == q))
+        def oracle(qq, a):
+            ok = check(a)
+            return (not ok), f"got {a}, expected {gt}"      # <- the original notebook bug
+        return _pipeline(ctx, q, oracle)
+
+    with pytest.raises(AssertionError, match="LEAKED"):
+        _run_system(leaky_sys_E, test, llm, ret)
+
+
+def test_wilson_interval_sane():
+    lo, hi = wilson(50, 100)
+    assert 0.40 < lo < 0.41 and 0.59 < hi < 0.60
+    assert wilson(0, 0) == (0.0, 0.0)
+
+
+def test_normalize_and_compare():
+    assert normalize_answer("The answer is $1,250.") == "1250"
+    assert same("18", "18.0") and not same("18", "19") and not same("", "5")
+    assert extract_gt("blah #### 1,000") == "1000"
+
+
+def test_report_is_utf8_and_labels_tokens(tmp_path):
+    """Result files must be UTF-8 on every OS, and the ratio column must say tokens, not cost."""
+    row = {"system": "A", "idx": 0, "ground_truth": "5", "final": "5", "correct": True,
+           "first_correct": True, "attempts": 1, "flagged_first": False, "ftypes": "",
+           "tin": 10, "tout": 5, "calls": 1, "secs": 0.0,
+           "question": "Jordan\u2019s baby needs 5 changes"}       # curly apostrophe, not in ASCII
+    summary = write_report(str(tmp_path), [row], ["A"], "header")
+    assert "Tokens x A" in summary and "Cost" not in summary
+    text = (tmp_path / "results.csv").read_bytes().decode("utf-8")  # raises if not UTF-8
+    assert "Jordan\u2019s" in text

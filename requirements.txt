@@ -1,0 +1,6 @@
+google-genai
+datasets
+scikit-learn
+numpy
+scipy
+pytest
