@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Legacy notebooks: keep them, but don't count them in GitHub's language stats
+*.ipynb linguist-detectable=false
