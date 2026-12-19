@@ -1,5 +1,7 @@
 # EvalHub: LLM & Agent Evaluation
 
+[![tests](https://github.com/dpunniya/multi-agent-llm-evaluation/actions/workflows/tests.yml/badge.svg)](https://github.com/dpunniya/multi-agent-llm-evaluation/actions/workflows/tests.yml)
+
 EvalHub compares versions of an LLM system on the same test questions and reports, side by side, how accurate each version is, how many tokens it uses, and which questions it gets wrong. The question it is built to answer: **does a more complex setup (retrieval, retries, multiple agents) actually beat a simple one, or does it only cost more?**
 
 > **Status: early development.** EvalHub is currently a command-line tool that evaluates setups on the GSM8K math benchmark using Google Gemini. The API, database, dashboard and deployment are planned and **not built yet** (see [Roadmap](#roadmap)).
