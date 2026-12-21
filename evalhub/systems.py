@@ -262,7 +262,7 @@ def evaluate(llm, ret, test, systems, max_retries, mock=False):
                 "correct": same(res.final, gt), "first_correct": same(res.first, gt),
                 "attempts": res.attempts, "flagged_first": res.flagged_first,
                 "ftypes": "|".join(res.ftypes), "tin": ctx.tr.tin, "tout": ctx.tr.tout,
-                "calls": ctx.tr.calls, "secs": round(ctx.tr.secs, 2), "question": q[:120],
+                "calls": ctx.tr.calls, "secs": round(ctx.tr.secs, 2) if ctx.tr.secs_known else "", "question": q[:120],
             })
             if (i + 1) % 10 == 0:
                 acc = sum(r["correct"] for r in rows if r["system"] == s) / (i + 1)

@@ -32,8 +32,8 @@ def summarize(rows, systems):
     for r in rows:
         by[r["system"]][r["idx"]] = r
     base = by.get("A", {})
-    lines = ["| System | Acc | 95% CI | Tokens/q | Tokens x A | Recovered | Broken | Gains vs A | Losses vs A | McNemar p |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| System | Acc | 95% CI | Tokens/q | Tokens x A | Latency/q | Recovered | Broken | Gains vs A | Losses vs A | McNemar p |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     base_tok = (sum(r["tin"] + r["tout"] for r in base.values()) / max(len(base), 1)) if base else None
     for s in systems:
         d = by[s]
@@ -51,8 +51,11 @@ def summarize(rows, systems):
         else:
             gl = "- | - | -"
         mult = f"{tok / base_tok:.2f}x" if base_tok else "-"
+        secs = [r["secs"] for r in d.values()]
+        lat = (f"{sum(secs) / n:.2f}s" if n and all(isinstance(v, (int, float)) for v in secs)
+               else "n/a")   # n/a: mock run, or replies cached before latency was tracked
         lines.append(f"| {s}: {SYSTEMS[s][0]} | {k}/{n} = {k / n:.1%} | {lo:.1%}-{hi:.1%} | "
-                     f"{tok:,.0f} | {mult} | {rec} | {brk} | {gl} |")
+                     f"{tok:,.0f} | {mult} | {lat} | {rec} | {brk} | {gl} |")
     out = "\n".join(lines)
 
     if "D" in by:   # how good is the realistic verifier at spotting wrong first attempts?

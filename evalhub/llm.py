@@ -17,12 +17,16 @@ class Trace:
     tout: int = 0
     calls: int = 0
     secs: float = 0.0
+    secs_known: bool = True   # False if any call had no measured latency
 
     def add(self, tin, tout, secs):
         self.tin += tin
         self.tout += tout
         self.calls += 1
-        self.secs += secs
+        if secs is None:
+            self.secs_known = False
+        else:
+            self.secs += secs
 
 
 class LLM:
@@ -60,33 +64,38 @@ class LLM:
         if self.mock:
             self._leak_check(prompt)
         key = hashlib.sha256(f"{self.model}|{temperature}|{salt}|{prompt}".encode()).hexdigest()
-        t0 = time.time()
         if key in self.cache:
             rec = self.cache[key]
         else:
-            text, tin, tout = self._call(prompt, temperature, salt)
-            rec = {"k": key, "text": text, "tin": tin, "tout": tout}
+            text, tin, tout, secs = self._call(prompt, temperature, salt)
+            rec = {"k": key, "text": text, "tin": tin, "tout": tout,
+                   "secs": None if secs is None else round(secs, 3)}
             self.cache[key] = rec
             with open(self.cache_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
             if self.delay and not self.mock:
                 time.sleep(self.delay)
-        # tokens are counted even for cached replies, so cost reflects the experiment, not the cache
-        tr.add(rec["tin"], rec["tout"], time.time() - t0)
+        # tokens AND latency come from the record, so a cached replay reports the original call,
+        # not the near-zero time of reading the cache. Records saved before latency was tracked
+        # have no "secs" and count as unknown.
+        tr.add(rec["tin"], rec["tout"], rec.get("secs"))
         if self.mock:
             self.seen.append(rec["text"])
         return rec["text"]
 
     def _call(self, prompt, temperature, salt):
         if self.mock:
-            return mock_llm(prompt, temperature, salt, self.mock_gt)  # leak check lives in ask()
+            text, tin, tout = mock_llm(prompt, temperature, salt, self.mock_gt)  # leak check lives in ask()
+            return text, tin, tout, None   # the mock has no real latency
         from google.genai import types
         last = None
         for attempt in range(4):
             try:
+                t0 = time.perf_counter()   # time only the API call: not --delay, not retry waits
                 r = self.client.models.generate_content(
                     model=self.model, contents=prompt,
                     config=types.GenerateContentConfig(temperature=temperature))
+                secs = time.perf_counter() - t0
                 text = (r.text or "").strip()
                 if not text:
                     raise RuntimeError("empty response")
@@ -94,7 +103,7 @@ class LLM:
                 tin = getattr(um, "prompt_token_count", 0) or 0
                 tout = (getattr(um, "candidates_token_count", 0) or 0) + \
                        (getattr(um, "thoughts_token_count", 0) or 0)
-                return text, tin, tout
+                return text, tin, tout, secs
             except Exception as e:  # noqa: BLE001
                 last = e
                 print(f"  [API error {attempt + 1}/4] {e}")

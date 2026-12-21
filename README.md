@@ -65,6 +65,7 @@ For each setup:
 
 - **Accuracy** with a 95% **Wilson** confidence interval
 - **Tokens per question** (input + output, including thinking tokens) and the **ratio to setup A**
+- **Latency per question**: total time of the model calls for that question (see [Known limitations](#known-limitations))
 - **Recovered**: first attempt wrong, final answer right
 - **Broken**: first attempt right, final answer wrong
 - **Gains and losses vs A** on the same questions, with an exact **McNemar** test p-value
@@ -136,13 +137,14 @@ results_100/        committed results of the n = 100 run above
 
 ## Tests
 
-`pytest -q test_no_leak.py`: **10 tests, all passing**, offline with the mock model.
+`pytest -q test_no_leak.py`: **12 tests, all passing**, offline with the mock model. They also run automatically on GitHub for every push and pull request.
 
 - All six setups run end to end with the leak check active (6 tests)
 - The original leak, planted on purpose, is detected
 - Wilson interval values
 - Answer normalisation and comparison
 - Result files are written as UTF-8 and the ratio column is labeled as tokens
+- Latency times only the API call (not the `--delay` wait), survives cache replays, and is `n/a` when unknown (2 tests)
 
 **Not covered by tests yet:** the real Gemini API path, the statistics in the summary table beyond the Wilson interval, and anything beyond GSM8K.
 
@@ -152,7 +154,7 @@ results_100/        committed results of the n = 100 run above
 
 - **One benchmark, one provider.** Only GSM8K and Google Gemini are supported in the current code.
 - **Small sample.** n = 100 gives wide confidence intervals, and GSM8K is near the ceiling for this model.
-- **Latency is not measured reliably.** A per-question time is recorded, but cached replies take almost no time and uncached ones include the `--delay` wait. The committed results contain no usable latency data, and latency is not in the summary.
+- **Latency is approximate.** Only the API call itself is timed (not the `--delay` wait or retry pauses), and the time is saved in the cache so reruns report the original value. It still depends on network and server load at the time of the run. Replies cached before latency tracking was added have no timing, so their latency shows as `n/a`, as do mock runs. The committed `results_100` run predates this, so it has no latency data.
 - **No dollar costs.** Token counts only.
 - **Simple retrieval.** Retrieved examples use TF-IDF similarity, not embeddings.
 - **Exact-match scoring only.** Fine for numeric answers. Open-ended answers would need a different scorer (for example an LLM judge).
@@ -166,13 +168,12 @@ results_100/        committed results of the n = 100 run above
 Planned, **not implemented**:
 
 1. Run setups C, E and F for real, on a harder benchmark or a weaker model, with more questions
-2. Reliable latency measurement
-3. Store runs and results in a database (SQLite locally, PostgreSQL when deployed)
-4. FastAPI service with background runs
-5. Connectors for external systems: an HTTP endpoint, or any Python function
-6. Streamlit dashboard: comparison table and a failure browser
-7. Regression alerts when a new version scores worse
-8. Docker, GitHub Actions CI and cloud deployment
+2. Store runs and results in a database (SQLite locally, PostgreSQL when deployed)
+3. FastAPI service with background runs
+4. Connectors for external systems: an HTTP endpoint, or any Python function
+5. Streamlit dashboard: comparison table and a failure browser
+6. Regression alerts when a new version scores worse
+7. Docker and cloud deployment
 
 ---
 
