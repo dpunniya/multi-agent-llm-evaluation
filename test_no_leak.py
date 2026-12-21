@@ -78,3 +78,27 @@ def test_report_is_utf8_and_labels_tokens(tmp_path):
     assert "Tokens x A" in summary and "Cost" not in summary
     text = (tmp_path / "results.csv").read_bytes().decode("utf-8")  # raises if not UTF-8
     assert "Jordan\u2019s" in text
+
+
+def test_latency_times_the_call_only_and_survives_the_cache(tmp_path):
+    """Latency = the API call itself: not the --delay wait, and not ~0 when replayed from cache."""
+    llm = LLM("fake", str(tmp_path / "cache.jsonl"), delay=0.3, mock=True)
+    llm.mock = False                                   # take the real-API code path (sleeps --delay)
+    llm._call = lambda prompt, temperature, salt: ("42", 10, 5, 0.25)   # pretend the call took 0.25s
+
+    first = Trace()
+    llm.ask("What is 6 x 7?", first)
+    assert first.secs == 0.25 and first.secs_known     # the 0.3s --delay sleep is not counted
+
+    replay = Trace()
+    llm.ask("What is 6 x 7?", replay)                  # now served from the cache
+    assert replay.secs == 0.25                         # original latency, not ~0
+
+
+def test_old_cache_entries_have_unknown_latency(tmp_path):
+    cache = tmp_path / "cache.jsonl"
+    llm = LLM("fake", str(cache), delay=0, mock=True)
+    llm._call = lambda prompt, temperature, salt: ("42", 10, 5, None)
+    old = Trace()
+    llm.ask("What is 6 x 7?", old)                     # stored without a latency, like old runs
+    assert not old.secs_known
