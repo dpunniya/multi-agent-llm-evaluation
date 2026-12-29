@@ -4,7 +4,8 @@ Run:  pytest -q test_no_leak.py      (no API key needed; uses the mock model)
 """
 import pytest
 
-from evalhub.datasets import extract_gt, mock_data
+from evalhub.datasets import (extract_gt, format_target, gsm_hard_items, load_gsm8k, mock_data,
+                              positive_whole)
 from evalhub.llm import LLM, Trace
 from evalhub.report import wilson, write_report
 from evalhub.scoring import normalize_answer, same
@@ -102,3 +103,35 @@ def test_old_cache_entries_have_unknown_latency(tmp_path):
     old = Trace()
     llm.ask("What is 6 x 7?", old)                     # stored without a latency, like old runs
     assert not old.secs_known
+
+
+def test_gsm_hard_rows_become_gsm8k_shape():
+    """GSM-Hard answers are numbers; they must survive as plain digits the scorer can compare."""
+    rows = [{"input": "A farm has 5,412,786 cows ...", "code": "...", "target": 5412790},
+            {"input": "Split 7 apples among 2 ...", "code": "...", "target": 3.5},
+            {"input": "Ages ...", "code": "...", "target": -12.0},
+            {"input": "Big ...", "code": "...", "target": 12345678901234.0}]
+    items = gsm_hard_items(rows)
+    assert items[0] == {"question": "A farm has 5,412,786 cows ...", "answer": "#### 5412790"}
+    assert [extract_gt(it["answer"]) for it in items] == ["5412790", "3.5", "-12", "12345678901234"]
+    assert format_target(1 / 3) == "0.3333333333"           # never scientific notation
+    assert same(extract_gt(items[1]["answer"]), "3.50")
+
+
+def test_unknown_dataset_is_rejected():
+    with pytest.raises(ValueError):
+        load_gsm8k(5, 42, mock=True, dataset="gsm-easy")
+
+
+def test_tiny_answers_cannot_match_by_accident():
+    """The old fixed tolerance (0.000001) let a wrong answer of 0 match a true answer of 0.0000059749."""
+    assert not same("0", "0.0000059749")
+    assert same("0.0000059749", "0.0000059749")
+    assert not same("132079517", "132079518")      # big numbers must still match exactly
+    assert same("1250", "1,250".replace(",", ""))
+
+
+def test_gsm_hard_keeps_only_positive_whole_answers():
+    assert positive_whole(15) and positive_whole(5.0) and positive_whole("896")
+    for bad in (0.0000059749, 132079517.5, -342927260, 0):
+        assert not positive_whole(bad)

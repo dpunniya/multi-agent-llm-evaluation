@@ -4,7 +4,7 @@
 
 EvalHub compares versions of an LLM system on the same test questions and reports, side by side, how accurate each version is, how many tokens it uses, and which questions it gets wrong. The question it is built to answer: **does a more complex setup (retrieval, retries, multiple agents) actually beat a simple one, or does it only cost more?**
 
-> **Status: early development.** EvalHub is currently a command-line tool that evaluates setups on the GSM8K math benchmark using Google Gemini. The API, database, dashboard and deployment are planned and **not built yet** (see [Roadmap](#roadmap)).
+> **Status: early development.** EvalHub is currently a command-line tool that evaluates setups on the GSM8K math benchmark (and its harder variant, GSM-Hard) using Google Gemini. The API, database, dashboard and deployment are planned and **not built yet** (see [Roadmap](#roadmap)).
 
 ---
 
@@ -106,7 +106,8 @@ python run_gsm8k.py --n 100 --systems A,B,D --out results_100 --delay 5
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--n` | 100 | Number of GSM8K test questions |
+| `--dataset` | `gsm8k` | `gsm8k`, or `gsm-hard` (the same questions with larger, less common numbers; positive whole-number answers only) |
+| `--n` | 100 | Number of test questions |
 | `--seed` | 42 | Seed for picking the sample |
 | `--model` | `gemini-3.5-flash-lite` | Gemini model |
 | `--systems` | `A,B,C,D,E,F` | Setups to run |
@@ -137,7 +138,7 @@ results_100/        committed results of the n = 100 run above
 
 ## Tests
 
-`pytest -q test_no_leak.py`: **12 tests, all passing**, offline with the mock model. They also run automatically on GitHub for every push and pull request.
+`pytest -q test_no_leak.py`: **16 tests, all passing**, offline with the mock model. They also run automatically on GitHub for every push and pull request.
 
 - All six setups run end to end with the leak check active (6 tests)
 - The original leak, planted on purpose, is detected
@@ -145,14 +146,17 @@ results_100/        committed results of the n = 100 run above
 - Answer normalisation and comparison
 - Result files are written as UTF-8 and the ratio column is labeled as tokens
 - Latency times only the API call (not the `--delay` wait), survives cache replays, and is `n/a` when unknown (2 tests)
+- GSM-Hard answers convert to plain numbers the scorer can compare, and unknown dataset names are rejected (2 tests)
+- GSM-Hard keeps only positive whole-number answers, and tiny answers cannot match a wrong answer by accident (2 tests)
 
-**Not covered by tests yet:** the real Gemini API path, the statistics in the summary table beyond the Wilson interval, and anything beyond GSM8K.
+**Not covered by tests yet:** the real Gemini API path, the statistics in the summary table beyond the Wilson interval, and downloading GSM-Hard itself (tests use sample rows in the same format).
 
 ---
 
 ## Known limitations
 
-- **One benchmark, one provider.** Only GSM8K and Google Gemini are supported in the current code.
+- **Math word problems only, one provider.** GSM8K and GSM-Hard, with Google Gemini.
+- **GSM-Hard has known quirks.** Its numbers were swapped in automatically, so many answers make no real-world sense (negative money, fractions of a photo). EvalHub keeps only the 896 of 1,319 questions whose answer is a positive whole number (146 answers are negative and 303 are decimals; some are both). The kept questions are harder arithmetic, not harder reasoning. When it is used, retrieved examples (setup B and later) still come from the GSM8K train split, because GSM-Hard has only one split.
 - **Small sample.** n = 100 gives wide confidence intervals, and GSM8K is near the ceiling for this model.
 - **Latency is approximate.** Only the API call itself is timed (not the `--delay` wait or retry pauses), and the time is saved in the cache so reruns report the original value. It still depends on network and server load at the time of the run. Replies cached before latency tracking was added have no timing, so their latency shows as `n/a`, as do mock runs. The committed `results_100` run predates this, so it has no latency data.
 - **No dollar costs.** Token counts only.
